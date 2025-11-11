@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Rekap Disabilitas 2025</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #eef3f8;
+      color: #333;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      background: #fff;
+      width: 95%;
+      max-width: 1100px;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+
+    .logo {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 15px;
+    }
+
+    .logo img {
+      width: 90px;
+      height: auto;
+    }
+
+    h2 {
+      color: #0077cc;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    label {
+      font-weight: 600;
+    }
+
+    select {
+      padding: 8px;
+      margin: 10px 0 20px 10px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+    }
+
+    h3 {
+      margin-top: 20px;
+      margin-bottom: 10px;
+      color: #444;
+      font-size: 18px;
+      border-left: 4px solid #0077cc;
+      padding-left: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      background: white;
+    }
+
+    th, td {
+      padding: 8px;
+      text-align: center;
+      border: 1px solid #ccc;
+      font-size: 14px;
+    }
+
+    th {
+      background-color: #0077cc;
+      color: white;
+    }
+
+    tr:nth-child(even) {
+      background-color: #f9f9f9;
+    }
+
+    .group-row {
+      background-color: #e9f3ff;
+      font-weight: 600;
+      text-align: left;
+      font-size: 13px;
+      color: #004c99;
+    }
+
+    .group-row td {
+      padding-left: 10px;
+      text-align: left !important;
+    }
+
+    #chart-container {
+      margin-top: 40px;
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="logo">
+      <img src="https://pkmtrenggalek.github.io/SIP/assets/pkm.png" alt="Logo PKM Trenggalek">
+    </div>
+
+    <h2>📊 Dashboard Rekap Disabilitas 2025</h2>
+
+    <label for="bulan">Pilih Bulan:</label>
+    <select id="bulan">
+      <option value="Semua">🌍 Semua Bulan</option>
+      <option value="Januari" selected>Januari</option>
+      <option value="Februari">Februari</option>
+      <option value="Maret">Maret</option>
+      <option value="April">April</option>
+      <option value="Mei">Mei</option>
+      <option value="Juni">Juni</option>
+      <option value="Juli">Juli</option>
+      <option value="Agustus">Agustus</option>
+      <option value="September">September</option>
+      <option value="Oktober">Oktober</option>
+      <option value="November">November</option>
+      <option value="Desember">Desember</option>
+    </select>
+
+    <h3 id="judul-bulan">Rekap Bulan Januari 2025</h3>
+
+    <table id="data-table">
+      <thead>
+        <tr>
+          <th>Kode ICD-10</th>
+          <th>Deskripsi</th>
+          <th>Anak (0–18)</th>
+          <th>Dewasa (19–59)</th>
+          <th>Lansia (≥60)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="5">Loading data...</td></tr>
+      </tbody>
+    </table>
+
+    <div id="chart-container">
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const SHEET_ID = '13JtMhtu53gqnkBtF6yTaYH8VRboG9PB_Y9jjHOJssrs'; // Ganti dengan ID Sheet kamu
+    const SHEET_NAME = 'Sheet1';
+    const API_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${SHEET_NAME}`;
+
+    const bulanSelect = document.getElementById('bulan');
+    const tableBody = document.querySelector('#data-table tbody');
+    const bulanTitle = document.getElementById('judul-bulan');
+    const ctx = document.getElementById('chart').getContext('2d');
+    let chartInstance;
+
+    const bulanColumnMap = {
+      'Januari': 5, 'Februari': 8, 'Maret': 11,
+      'April': 14, 'Mei': 17, 'Juni': 20,
+      'Juli': 23, 'Agustus': 26, 'September': 29,
+      'Oktober': 32, 'November': 35, 'Desember': 38
+    };
+
+    async function loadData() {
+      const res = await fetch(API_URL);
+      const text = await res.text();
+      const json = JSON.parse(text.substr(47).slice(0, -2));
+      const rows = json.table.rows;
+      renderData(rows, bulanSelect.value);
+    }
+
+    function renderData(rows, bulan) {
+      bulanTitle.textContent = bulan === 'Semua'
+        ? 'Rekap Semua Bulan Tahun 2025'
+        : `Rekap Bulan ${bulan} 2025`;
+
+      const grouped = {}; 
+      const totals = {};  
+
+      rows.forEach(r => {
+        const kriteria = r.c[0]?.v || '';
+        const kode = r.c[1]?.v || '';
+        const icd = r.c[2]?.v || '';
+        const deskripsi = r.c[3]?.v || '';
+
+        let anak = 0, dewasa = 0, lansia = 0;
+
+        if (bulan === 'Semua') {
+          for (let i = 5; i <= 38; i += 3) {
+            anak += parseInt(r.c[i]?.v || 0);
+            dewasa += parseInt(r.c[i + 1]?.v || 0);
+            lansia += parseInt(r.c[i + 2]?.v || 0);
+          }
+        } else {
+          const offset = bulanColumnMap[bulan];
+          anak = parseInt(r.c[offset]?.v || 0);
+          dewasa = parseInt(r.c[offset + 1]?.v || 0);
+          lansia = parseInt(r.c[offset + 2]?.v || 0);
+        }
+
+        if (!kode || (anak + dewasa + lansia === 0)) return;
+
+        if (!grouped[kriteria]) grouped[kriteria] = [];
+        grouped[kriteria].push({ icd, deskripsi, anak, dewasa, lansia });
+
+        if (!totals[kriteria]) totals[kriteria] = { anak: 0, dewasa: 0, lansia: 0 };
+        totals[kriteria].anak += anak;
+        totals[kriteria].dewasa += dewasa;
+        totals[kriteria].lansia += lansia;
+      });
+
+      // === Render Tabel ===
+      let html = '';
+      Object.keys(grouped).forEach(kriteria => {
+        html += `<tr class="group-row"><td colspan="5">${kriteria}</td></tr>`;
+        grouped[kriteria].forEach(item => {
+          html += `
+            <tr>
+              <td>${item.icd}</td>
+              <td style="text-align:left">${item.deskripsi}</td>
+              <td>${item.anak}</td>
+              <td>${item.dewasa}</td>
+              <td>${item.lansia}</td>
+            </tr>`;
+        });
+      });
+
+      tableBody.innerHTML = html || '<tr><td colspan="5">Tidak ada data untuk bulan ini</td></tr>';
+      updateChart(totals);
+    }
+
+    function updateChart(groupedTotals) {
+      const labels = Object.keys(groupedTotals);
+      const anakData = labels.map(k => groupedTotals[k].anak);
+      const dewasaData = labels.map(k => groupedTotals[k].dewasa);
+      const lansiaData = labels.map(k => groupedTotals[k].lansia);
+
+      const data = {
+        labels,
+        datasets: [
+          { label: 'Anak', backgroundColor: '#4e79a7', data: anakData },
+          { label: 'Dewasa', backgroundColor: '#f28e2b', data: dewasaData },
+          { label: 'Lansia', backgroundColor: '#e15759', data: lansiaData }
+        ]
+      };
+
+      const options = {
+        responsive: true,
+        plugins: {
+          legend: { position: 'top' },
+          title: { display: true, text: 'Total Kasus per Kriteria' }
+        },
+        scales: {
+          x: { stacked: true },
+          y: { stacked: true, beginAtZero: true }
+        }
+      };
+
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, { type: 'bar', data, options });
+    }
+
+    bulanSelect.addEventListener('change', loadData);
+    loadData();
+  </script>
+
+</body>
+</html>
